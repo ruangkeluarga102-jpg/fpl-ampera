@@ -1409,12 +1409,13 @@ def show_manager_dialog(row, chips_df):
 
     # 4 Primary KPI Cards
     k1, k2, k3, k4 = st.columns(4)
+    gw_subtext = f"Nett {gw_pts - hits_val} pts (hit -{hits_val})" if hits_val else "Poin pekan ini (sesuai FPL)"
     with k1:
         st.markdown(f"""
         <div class="kpi-card kpi-accent-green" style="padding: 12px 14px;">
             <div class="kpi-header"><span class="kpi-label">Poin GW Ini</span>{SVG_ICONS['lightning']}</div>
             <div class="kpi-value" style="font-size: 1.55rem; color: #00FF87;">{gw_pts} <span style="font-size: 0.85rem; color: #8c9ba5;">pts</span></div>
-            <div class="kpi-subtext">Poin bersih pekan ini</div>
+            <div class="kpi-subtext">{gw_subtext}</div>
         </div>
         """, unsafe_allow_html=True)
 

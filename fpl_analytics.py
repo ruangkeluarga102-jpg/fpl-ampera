@@ -245,15 +245,39 @@ class FPLMiniLeagueAnalyzer:
             manager_chips = history_data.get("chips", [])
             chips_used_dict = {c["name"]: c["event"] for c in manager_chips}
 
-            # Season performance history
-            for gw_stat in history_data.get("current", []):
+            entry_info = manager_entry_map.get(entry_id, {})
+            hist_current = history_data.get("current", [])
+            gw_hist_matches = [g for g in hist_current if g.get("event") == gameweek]
+
+            if entry_info.get("summary_overall_rank"):
+                overall_rank_val = entry_info["summary_overall_rank"]
+            elif gw_hist_matches and gw_hist_matches[0].get("overall_rank"):
+                overall_rank_val = gw_hist_matches[0]["overall_rank"]
+            else:
+                overall_rank_val = entry_history.get("overall_rank", "-")
+
+            # Calculate live GW Points (gross, matching official FPL display) & Total Points (net after transfer hit)
+            transfer_hit = entry_history.get("event_transfers_cost", 0)
+            if is_gw_finished and gw_hist_matches:
+                gw_pts_val = gw_hist_matches[0].get("points", item.get("event_total", 0))
+                total_pts_val = gw_hist_matches[0].get("total_points", item.get("total", 0))
+            else:
+                squad_live_pts = sum(p["event_points_total"] for p in squad_elements if p["is_starting"] or (active_chip and active_chip.upper() == "BBOOST"))
+                gw_pts_val = squad_live_pts
+                prev_stats = [g for g in hist_current if g.get("event") == gameweek - 1]
+                prev_total = prev_stats[0].get("total_points", 0) if prev_stats else (item.get("total", 0) - item.get("event_total", 0))
+                total_pts_val = prev_total + gw_pts_val - transfer_hit
+
+            # Season performance history (keep live GW synced with live points)
+            for gw_stat in hist_current:
+                is_live_current_row = (not is_gw_finished) and (gw_stat.get("event") == gameweek)
                 history_rows.append({
                     "entry_id": entry_id,
                     "manager_name": item.get("player_name"),
                     "team_name": item.get("entry_name"),
                     "gameweek": gw_stat.get("event"),
-                    "gw_points": gw_stat.get("points"),
-                    "total_points": gw_stat.get("total_points"),
+                    "gw_points": gw_pts_val if is_live_current_row else gw_stat.get("points"),
+                    "total_points": total_pts_val if is_live_current_row else gw_stat.get("total_points"),
                     "overall_rank": gw_stat.get("overall_rank"),
                     "gw_rank": gw_stat.get("rank"),
                     "transfers": gw_stat.get("event_transfers"),
@@ -277,29 +301,6 @@ class FPLMiniLeagueAnalyzer:
                 "Total Chips Used": len(manager_chips)
             })
 
-            entry_info = manager_entry_map.get(entry_id, {})
-            hist_current = history_data.get("current", [])
-            gw_hist_matches = [g for g in hist_current if g.get("event") == gameweek]
-
-            if entry_info.get("summary_overall_rank"):
-                overall_rank_val = entry_info["summary_overall_rank"]
-            elif gw_hist_matches and gw_hist_matches[0].get("overall_rank"):
-                overall_rank_val = gw_hist_matches[0]["overall_rank"]
-            else:
-                overall_rank_val = entry_history.get("overall_rank", "-")
-
-            # Calculate live GW Points & Total Points accurately
-            transfer_hit = entry_history.get("event_transfers_cost", 0)
-            if is_gw_finished and gw_hist_matches:
-                gw_pts_val = gw_hist_matches[0].get("points", item.get("event_total", 0))
-                total_pts_val = gw_hist_matches[0].get("total_points", item.get("total", 0))
-            else:
-                squad_live_pts = sum(p["event_points_total"] for p in squad_elements if p["is_starting"] or (active_chip and active_chip.upper() == "BBOOST"))
-                gw_pts_val = squad_live_pts - transfer_hit
-                prev_stats = [g for g in hist_current if g.get("event") == gameweek - 1]
-                prev_total = prev_stats[0].get("total_points", 0) if prev_stats else (item.get("total", 0) - item.get("event_total", 0))
-                total_pts_val = prev_total + gw_pts_val
-
             standings_rows.append({
                 "Rank": rank,
                 "Move": movement,
@@ -319,12 +320,13 @@ class FPLMiniLeagueAnalyzer:
                 "entry_id": entry_id,
                 "squad": squad_elements,
                 "gw_transfers": gw_transfers,
-                "_last_rank": last_rank
+                "_last_rank": last_rank,
+                "_fpl_rank_sort": item.get("rank_sort", rank)
             })
 
-        # If live gameweek, re-sort and calculate live ranks
+        # If live gameweek, re-sort and calculate live ranks (preserve FPL official tie-breaker via rank_sort)
         if not is_gw_finished and standings_rows:
-            standings_rows.sort(key=lambda r: (r["Total Points"], r["GW Points"]), reverse=True)
+            standings_rows.sort(key=lambda r: (-r["Total Points"], r.get("_fpl_rank_sort", 999999), -r["GW Points"]))
             for idx, r in enumerate(standings_rows, 1):
                 prev_r = r.get("_last_rank", idx)
                 r["Rank"] = idx
