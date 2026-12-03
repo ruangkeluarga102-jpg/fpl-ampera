@@ -1991,6 +1991,7 @@ tab_labels = [
     "Tren & Performa", 
     "Kapten & EO", 
     "Pelacak Chip", 
+    "Nilai Skuad",
     "Head-to-Head"
 ]
 if SHOW_PAID_LEAGUE:
@@ -1998,9 +1999,9 @@ if SHOW_PAID_LEAGUE:
 
 created_tabs = st.tabs(tab_labels)
 if SHOW_PAID_LEAGUE:
-    tab1, tab_paid, tab_transfers, tab2, tab3, tab4, tab5 = created_tabs
+    tab1, tab_paid, tab_transfers, tab2, tab3, tab4, tab_value, tab5 = created_tabs
 else:
-    tab1, tab_transfers, tab2, tab3, tab4, tab5 = created_tabs
+    tab1, tab_transfers, tab2, tab3, tab4, tab_value, tab5 = created_tabs
     tab_paid = None
 
 # ================= TAB 1: STANDINGS =================
@@ -3271,6 +3272,192 @@ with tab4:
 
         st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
         st.dataframe(chips_df, use_container_width=True, hide_index=True)
+
+# ================= TAB VALUE: NILAI SKUAD & FINANSIAL =================
+with tab_value:
+    st.markdown(f"### 💰 Nilai Skuad & Finansial Liga — GW{selected_gw}")
+    st.caption("Peringkat nilai aset tiap manajer (Nilai Skuad + Bank/ITB) dibandingkan modal awal £100.0m, perubahan dari GW lalu, serta efisiensi poin per £1m.")
+
+    if not standings_df.empty:
+        # Lookup previous GW team_value from history_df for delta calculation
+        prev_val_map = {}
+        hist_val_df = data.get("history_df", pd.DataFrame())
+        if not hist_val_df.empty and selected_gw > 1:
+            prev_gw_rows = hist_val_df[hist_val_df["gameweek"] == selected_gw - 1]
+            for _, pr in prev_gw_rows.iterrows():
+                prev_val_map[pr["entry_id"]] = float(pr.get("team_value", 0.0) or 0.0)
+
+        val_rows = []
+        for _, r in standings_df.iterrows():
+            eid = r["entry_id"]
+            total_asset = round(float(r.get("Team Value (£m)", 0.0) or 0.0), 1)
+            bank_itb = round(float(r.get("Bank (£m)", 0.0) or 0.0), 1)
+            squad_val = round(total_asset - bank_itb, 1)
+            profit_100 = round(total_asset - 100.0, 1)
+            prev_asset = prev_val_map.get(eid)
+            delta_gw = round(total_asset - prev_asset, 1) if prev_asset is not None else 0.0
+            tot_pts = int(r.get("Total Points", 0) or 0)
+            pts_per_m = round(tot_pts / total_asset, 2) if total_asset > 0 else 0.0
+
+            val_rows.append({
+                "Rank Liga": int(r.get("Rank", 0)),
+                "Nama Tim": r["Team Name"],
+                "Manajer": r["Manager"],
+                "Total Aset (£m)": total_asset,
+                "Nilai Skuad (£m)": squad_val,
+                "Bank / ITB (£m)": bank_itb,
+                "Profit vs £100m": profit_100,
+                "Δ vs GW Lalu": delta_gw,
+                "Total Poin": tot_pts,
+                "Poin / £1m": pts_per_m,
+            })
+
+        val_df = pd.DataFrame(val_rows).sort_values(
+            by=["Total Aset (£m)", "Total Poin"], ascending=[False, False]
+        ).reset_index(drop=True)
+        val_df.insert(0, "Rank Nilai", range(1, len(val_df) + 1))
+
+        # 4 KPI Cards
+        richest = val_df.iloc[0]
+        avg_asset = val_df["Total Aset (£m)"].mean()
+        avg_profit = avg_asset - 100.0
+        top_bank = val_df.sort_values(by="Bank / ITB (£m)", ascending=False).iloc[0]
+        top_riser = val_df.sort_values(by=["Δ vs GW Lalu", "Total Aset (£m)"], ascending=[False, False]).iloc[0]
+
+        vk1, vk2, vk3, vk4 = st.columns(4)
+        with vk1:
+            p_sign = "+" if richest["Profit vs £100m"] >= 0 else ""
+            st.markdown(f"""
+            <div class="kpi-card kpi-accent-purple">
+                <div class="kpi-header"><span class="kpi-label">Sultan Liga (Tertinggi)</span>{SVG_ICONS['crown']}</div>
+                <div class="kpi-value" style="color: #00FF87;">£{richest['Total Aset (£m)']:.1f}m</div>
+                <div class="kpi-subtext"><b>{html.escape(str(richest['Nama Tim']))}</b> ({p_sign}£{richest['Profit vs £100m']:.1f}m)</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with vk2:
+            ap_sign = "+" if avg_profit >= 0 else ""
+            st.markdown(f"""
+            <div class="kpi-card kpi-accent-green">
+                <div class="kpi-header"><span class="kpi-label">Rata-Rata Aset Liga</span>{SVG_ICONS['chart']}</div>
+                <div class="kpi-value" style="color: #02EFFF;">£{avg_asset:.1f}m</div>
+                <div class="kpi-subtext">Rata-rata {ap_sign}£{avg_profit:.1f}m vs modal awal</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with vk3:
+            st.markdown(f"""
+            <div class="kpi-card kpi-accent-cyan">
+                <div class="kpi-header"><span class="kpi-label">Bank / ITB Terbesar</span>{SVG_ICONS['trophy']}</div>
+                <div class="kpi-value" style="color: #FFE27A;">£{top_bank['Bank / ITB (£m)']:.1f}m</div>
+                <div class="kpi-subtext"><b>{html.escape(str(top_bank['Nama Tim']))}</b> (sisa dana)</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with vk4:
+            r_delta = top_riser["Δ vs GW Lalu"]
+            r_sign = "+" if r_delta >= 0 else ""
+            st.markdown(f"""
+            <div class="kpi-card kpi-accent-pink">
+                <div class="kpi-header"><span class="kpi-label">Kenaikan Tertinggi GW</span>{SVG_ICONS['flame']}</div>
+                <div class="kpi-value" style="color: #FF2882;">{r_sign}£{r_delta:.1f}m</div>
+                <div class="kpi-subtext"><b>{html.escape(str(top_riser['Nama Tim']))}</b> vs GW{max(1, selected_gw - 1)}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("<div style='margin-top: 18px;'></div>", unsafe_allow_html=True)
+
+        # Search + Excel Download
+        col_vs, col_vdl = st.columns([2, 1])
+        with col_vs:
+            val_search = st.text_input("🔍 Cari Manajer / Nama Tim:", "", placeholder="Ketik nama tim / manajer...", key="val_search_input")
+
+        display_val_df = val_df.copy()
+        if val_search:
+            display_val_df = display_val_df[
+                display_val_df["Nama Tim"].str.contains(val_search, case=False, na=False) |
+                display_val_df["Manajer"].str.contains(val_search, case=False, na=False)
+            ]
+
+        with col_vdl:
+            val_excel_buf = BytesIO()
+            with pd.ExcelWriter(val_excel_buf, engine="openpyxl") as writer:
+                display_val_df.to_excel(writer, sheet_name="Nilai_Skuad", index=False)
+            st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
+            st.download_button(
+                label="📊 Download Excel Nilai Skuad (.xlsx)",
+                data=val_excel_buf.getvalue(),
+                file_name=f"FPL_Nilai_Skuad_GW{selected_gw}_{league_id_input}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key="dl_squad_value_excel",
+                use_container_width=True
+            )
+
+        # Main Table
+        st.dataframe(
+            display_val_df,
+            use_container_width=True,
+            hide_index=True,
+            height=min(880, 42 + len(display_val_df) * 35),
+            column_config={
+                "Rank Nilai": st.column_config.NumberColumn("Rank Nilai", format="#%d", width="small"),
+                "Rank Liga": st.column_config.NumberColumn("Rank Liga", format="#%d", width="small"),
+                "Total Aset (£m)": st.column_config.NumberColumn("Total Aset (£m)", format="£%.1fm"),
+                "Nilai Skuad (£m)": st.column_config.NumberColumn("Nilai Skuad (£m)", format="£%.1fm"),
+                "Bank / ITB (£m)": st.column_config.NumberColumn("Bank / ITB (£m)", format="£%.1fm"),
+                "Profit vs £100m": st.column_config.NumberColumn("Profit vs £100m", format="%+.1fm"),
+                "Δ vs GW Lalu": st.column_config.NumberColumn("Δ vs GW Lalu", format="%+.1fm"),
+                "Total Poin": st.column_config.NumberColumn("Total Poin", format="%d"),
+                "Poin / £1m": st.column_config.NumberColumn("Poin / £1m", format="%.2f"),
+            }
+        )
+
+        # Horizontal Stacked Bar Chart (Nilai Skuad + Bank)
+        st.markdown("<div style='margin-top: 20px;'></div>", unsafe_allow_html=True)
+        st.markdown("#### 📊 Komposisi Nilai Skuad vs Sisa Bank (ITB)")
+        chart_val_df = display_val_df.iloc[::-1]
+        fig_val = go.Figure()
+        fig_val.add_trace(go.Bar(
+            y=chart_val_df["Nama Tim"],
+            x=chart_val_df["Nilai Skuad (£m)"],
+            name="Nilai Skuad",
+            orientation="h",
+            marker=dict(color="#00FF87", line=dict(color="#00CC6A", width=1)),
+            hovertemplate="<b>%{y}</b><br>Nilai Skuad: £%{x:.1f}m<extra></extra>"
+        ))
+        fig_val.add_trace(go.Bar(
+            y=chart_val_df["Nama Tim"],
+            x=chart_val_df["Bank / ITB (£m)"],
+            name="Bank (ITB)",
+            orientation="h",
+            marker=dict(color="#02EFFF", line=dict(color="#00B8D4", width=1)),
+            text=[f" £{v:.1f}m" for v in chart_val_df["Total Aset (£m)"]],
+            textposition="outside",
+            textfont=dict(color="#FFFFFF", size=12, family="Space Grotesk"),
+            hovertemplate="<b>%{y}</b><br>Bank (ITB): £%{x:.1f}m<extra></extra>"
+        ))
+        min_x = max(90.0, float(chart_val_df["Nilai Skuad (£m)"].min()) - 4.0) if not chart_val_df.empty else 95.0
+        max_x = float(chart_val_df["Total Aset (£m)"].max()) + 2.5 if not chart_val_df.empty else 106.0
+        fig_val.add_vline(
+            x=100.0,
+            line_dash="dash",
+            line_color="#FFB800",
+            line_width=1.5,
+            annotation_text="Modal £100m",
+            annotation_position="top",
+            annotation_font=dict(color="#FFB800", size=11)
+        )
+        fig_val.update_layout(
+            barmode="stack",
+            height=max(380, len(chart_val_df) * 30 + 90),
+            margin=dict(l=10, r=60, t=35, b=20),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(17,24,39,0.45)",
+            font=dict(color="#E2E8F0", family="Plus Jakarta Sans"),
+            xaxis=dict(title="Nilai (£m)", range=[min_x, max_x], gridcolor="rgba(255,255,255,0.06)"),
+            yaxis=dict(title="", tickfont=dict(size=12, color="#F8FAFC")),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+        )
+        st.plotly_chart(fig_val, use_container_width=True)
+    else:
+        st.info("Belum ada data nilai skuad untuk ditampilkan.")
 
 # ================= TAB 5: VISUAL HEAD-TO-HEAD & SQUAD PITCH =================
 with tab5:
