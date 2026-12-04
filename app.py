@@ -508,6 +508,24 @@ st.markdown("""
         color: #00FF87 !important;
         font-weight: 900 !important;
     }
+    /* Hide Streamlit's default active-tab underline & bottom border that overlap rounded pills */
+    div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+    div[data-testid="stTabs"] [data-baseweb="tab-border"],
+    div[data-testid="stTabs"] [data-testid="stTabHighlight"],
+    div[data-testid="stTabs"] [data-testid="stTabBorder"],
+    div[data-testid="stTabs"] [role="tablist"] > div:not([role="tab"]):not(:has([role="tab"])),
+    div[data-testid="stTabs"] [role="tablist"] + div[data-baseweb="tab-border"] {
+        display: none !important;
+        height: 0 !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+    div[data-testid="stTabs"] div[data-testid="stTab"]::before,
+    div[data-testid="stTabs"] div[data-testid="stTab"]::after {
+        display: none !important;
+        content: none !important;
+    }
 
     /* =========================================================================
        PREMIER LEAGUE STADIUM TACTICAL PITCH & SQUAD VISUALIZER
