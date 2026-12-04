@@ -1989,6 +1989,7 @@ tab_labels = [
     "Klasemen Liga", 
     "Bursa Transfer", 
     "Tren & Performa", 
+    "Pemenang Mingguan",
     "Kapten & EO", 
     "Pelacak Chip", 
     "Nilai Skuad",
@@ -1999,9 +2000,9 @@ if SHOW_PAID_LEAGUE:
 
 created_tabs = st.tabs(tab_labels)
 if SHOW_PAID_LEAGUE:
-    tab1, tab_paid, tab_transfers, tab2, tab3, tab4, tab_value, tab5 = created_tabs
+    tab1, tab_paid, tab_transfers, tab2, tab_winners, tab3, tab4, tab_value, tab5 = created_tabs
 else:
-    tab1, tab_transfers, tab2, tab3, tab4, tab_value, tab5 = created_tabs
+    tab1, tab_transfers, tab2, tab_winners, tab3, tab4, tab_value, tab5 = created_tabs
     tab_paid = None
 
 # ================= TAB 1: STANDINGS =================
@@ -3081,56 +3082,96 @@ with tab2:
         else:
             st.caption("💡 **Tips Overall Rank Dunia:** Posisi peringkat Anda di antara 11+ juta manajer FPL sedunia. Semakin ke atas grafiknya, semakin tinggi peringkat dunia Anda.")
 
-        # ----------------- REKAP PEMENANG MINGGUAN (HALL OF FAME) -----------------
-        st.markdown("---")
-        st.markdown("### 🏆 Rekap Pemenang Mingguan (Weekly Top Scorers)")
-        st.caption("Daftar manajer peraih skor poin tertinggi di setiap Gameweek dari GW1 sampai pekan terkini.")
+# ================= TAB WINNERS: REKAP PEMENANG MINGGUAN =================
+with tab_winners:
+    st.markdown("### 🏆 Rekap Pemenang Mingguan (Weekly Top Scorers)")
+    st.caption("Daftar manajer peraih skor poin tertinggi di setiap Gameweek dari GW1 sampai pekan terkini.")
 
-        weekly_winners_df = data.get("weekly_winners_df", pd.DataFrame())
-        if not weekly_winners_df.empty:
-            col_ws, col_wdl = st.columns([2, 1])
-            with col_ws:
-                w_search = st.text_input("🔍 Cari Manajer / Tim Pemenang:", "", placeholder="Ketik nama manajer / tim...", key="winner_search_input")
+    weekly_winners_df = data.get("weekly_winners_df", pd.DataFrame())
+    if not weekly_winners_df.empty:
+        # Quick Hall of Fame KPIs
+        win_counts = {}
+        for winners_str in weekly_winners_df["Top Scorer (Tim & Manajer)"]:
+            for w_name in str(winners_str).split(" & "):
+                w_clean = w_name.strip()
+                if w_clean:
+                    win_counts[w_clean] = win_counts.get(w_clean, 0) + 1
+        top_champ_name, top_champ_cnt = max(win_counts.items(), key=lambda x: x[1]) if win_counts else ("-", 0)
+        best_wk_row = weekly_winners_df.loc[weekly_winners_df["Skor Tertinggi"].idxmax()]
+        avg_win_score = weekly_winners_df["Skor Tertinggi"].mean()
 
-            display_win_df = weekly_winners_df.copy()
-            if w_search:
-                display_win_df = display_win_df[
-                    display_win_df["Top Scorer (Tim & Manajer)"].str.contains(w_search, case=False, na=False)
-                ]
+        wk1, wk2, wk3 = st.columns(3)
+        with wk1:
+            st.markdown(f"""
+            <div class="kpi-card kpi-accent-purple">
+                <div class="kpi-header"><span class="kpi-label">Juara Mingguan Terbanyak</span>{SVG_ICONS['crown']}</div>
+                <div class="kpi-value" style="color: #00FF87;">{top_champ_cnt}x</div>
+                <div class="kpi-subtext"><b>{html.escape(top_champ_name)}</b></div>
+            </div>
+            """, unsafe_allow_html=True)
+        with wk2:
+            st.markdown(f"""
+            <div class="kpi-card kpi-accent-green">
+                <div class="kpi-header"><span class="kpi-label">Rekor Skor GW Tertinggi</span>{SVG_ICONS['flame']}</div>
+                <div class="kpi-value" style="color: #02EFFF;">{int(best_wk_row['Skor Tertinggi'])} pts</div>
+                <div class="kpi-subtext"><b>{html.escape(str(best_wk_row['Gameweek']))}</b> — {html.escape(str(best_wk_row['Top Scorer (Tim & Manajer)']))}</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with wk3:
+            st.markdown(f"""
+            <div class="kpi-card kpi-accent-cyan">
+                <div class="kpi-header"><span class="kpi-label">Rata-Rata Skor Juara</span>{SVG_ICONS['trophy']}</div>
+                <div class="kpi-value" style="color: #FFE27A;">{avg_win_score:.1f} pts</div>
+                <div class="kpi-subtext">Dari total <b>{len(weekly_winners_df)}</b> gameweek</div>
+            </div>
+            """, unsafe_allow_html=True)
 
-            with col_wdl:
-                win_excel_buf = BytesIO()
-                with pd.ExcelWriter(win_excel_buf, engine="openpyxl") as writer:
-                    clean_win = display_win_df.drop(columns=[c for c in ["_gw_num"] if c in display_win_df.columns])
-                    clean_win.to_excel(writer, sheet_name="Weekly_Winners", index=False)
-                st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
-                st.download_button(
-                    label="📊 Download Excel Pemenang (.xlsx)",
-                    data=win_excel_buf.getvalue(),
-                    file_name=f"FPL_Weekly_Winners_{league_id_input}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    key="dl_weekly_winners_excel",
-                    use_container_width=True
-                )
+        st.markdown("<div style='margin-top: 16px;'></div>", unsafe_allow_html=True)
 
-            # Display table
-            view_win_cols = [
-                "Gameweek",
-                "Top Scorer (Tim & Manajer)",
-                "Skor Tertinggi",
-                "Rata-Rata Liga",
-                "Selisih vs Rata-Rata",
-                "Status"
+        col_ws, col_wdl = st.columns([2, 1])
+        with col_ws:
+            w_search = st.text_input("🔍 Cari Manajer / Tim Pemenang:", "", placeholder="Ketik nama manajer / tim...", key="winner_search_input")
+
+        display_win_df = weekly_winners_df.copy()
+        if w_search:
+            display_win_df = display_win_df[
+                display_win_df["Top Scorer (Tim & Manajer)"].str.contains(w_search, case=False, na=False)
             ]
-            final_win_df = display_win_df[[c for c in view_win_cols if c in display_win_df.columns]].reset_index(drop=True)
 
-            st.dataframe(
-                final_win_df,
-                use_container_width=True,
-                hide_index=True
+        with col_wdl:
+            win_excel_buf = BytesIO()
+            with pd.ExcelWriter(win_excel_buf, engine="openpyxl") as writer:
+                clean_win = display_win_df.drop(columns=[c for c in ["_gw_num"] if c in display_win_df.columns])
+                clean_win.to_excel(writer, sheet_name="Weekly_Winners", index=False)
+            st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
+            st.download_button(
+                label="📊 Download Excel Pemenang (.xlsx)",
+                data=win_excel_buf.getvalue(),
+                file_name=f"FPL_Weekly_Winners_{league_id_input}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key="dl_weekly_winners_excel",
+                use_container_width=True
             )
-        else:
-            st.info("Belum ada data riwayat pemenang mingguan yang tersedia.")
+
+        # Display table
+        view_win_cols = [
+            "Gameweek",
+            "Top Scorer (Tim & Manajer)",
+            "Skor Tertinggi",
+            "Rata-Rata Liga",
+            "Selisih vs Rata-Rata",
+            "Status"
+        ]
+        final_win_df = display_win_df[[c for c in view_win_cols if c in display_win_df.columns]].reset_index(drop=True)
+
+        st.dataframe(
+            final_win_df,
+            use_container_width=True,
+            hide_index=True,
+            height=min(760, 42 + len(final_win_df) * 35)
+        )
+    else:
+        st.info("Belum ada data riwayat pemenang mingguan yang tersedia.")
 
 # ================= TAB 3: CAPTAIN & EO =================
 with tab3:
