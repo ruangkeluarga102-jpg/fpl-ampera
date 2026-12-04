@@ -494,37 +494,24 @@ st.markdown("""
     div[data-testid="stTabs"] div[data-testid="stTab"]:hover {
         color: #00FF87 !important;
         background: rgba(0, 255, 135, 0.12) !important;
-        border-color: rgba(0, 255, 135, 0.5) !important;
-        transform: translateY(-2px);
+        border-color: rgba(255, 255, 255, 0.28) !important;
     }
     div[data-testid="stTabs"] div[data-testid="stTab"][data-selected="true"] {
         background: linear-gradient(135deg, #37003C 0%, #580061 100%) !important;
         color: #00FF87 !important;
-        border: 2px solid #00FF87 !important;
-        box-shadow: 0 0 24px rgba(0, 255, 135, 0.4), 0 4px 16px rgba(0, 0, 0, 0.5) !important;
-        transform: translateY(-1px);
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        box-shadow: none !important;
+        transform: none !important;
     }
     div[data-testid="stTabs"] div[data-testid="stTab"][data-selected="true"] * {
         color: #00FF87 !important;
         font-weight: 900 !important;
     }
-    /* Hide Streamlit's default active-tab underline & bottom border that overlap rounded pills */
+    /* Hide Streamlit's React Aria SelectionIndicator & legacy BaseWeb tab highlight/border */
+    div[data-testid="stTabs"] .react-aria-SelectionIndicator,
     div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
-    div[data-testid="stTabs"] [data-baseweb="tab-border"],
-    div[data-testid="stTabs"] [data-testid="stTabHighlight"],
-    div[data-testid="stTabs"] [data-testid="stTabBorder"],
-    div[data-testid="stTabs"] [role="tablist"] > div:not([role="tab"]):not(:has([role="tab"])),
-    div[data-testid="stTabs"] [role="tablist"] + div[data-baseweb="tab-border"] {
+    div[data-testid="stTabs"] [data-baseweb="tab-border"] {
         display: none !important;
-        height: 0 !important;
-        background: transparent !important;
-        border: none !important;
-        box-shadow: none !important;
-    }
-    div[data-testid="stTabs"] div[data-testid="stTab"]::before,
-    div[data-testid="stTabs"] div[data-testid="stTab"]::after {
-        display: none !important;
-        content: none !important;
     }
 
     /* =========================================================================
